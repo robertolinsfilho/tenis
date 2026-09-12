@@ -1,0 +1,7 @@
+.git
+.continue
+_laravel
+node_modules
+storage/logs
+src
+scripts

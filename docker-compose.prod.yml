@@ -1,0 +1,89 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: vsimports-app
+    working_dir: /var/www
+    restart: unless-stopped
+    volumes:
+      - .:/var/www
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-kicks}
+      DB_USERNAME: ${DB_USERNAME:-kicks}
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: vsimports-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - .:/var/www
+      - ./docker/nginx/prod.conf:/etc/nginx/conf.d/default.conf
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - app
+
+  mysql:
+    image: mysql:8.4
+    container_name: vsimports-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-kicks}
+      MYSQL_USER: ${DB_USERNAME:-kicks}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - vsimports_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mailserver:
+    image: ghcr.io/docker-mailserver/docker-mailserver:15
+    container_name: vsimports-mail
+    hostname: mail.villasimportados.com.br
+    restart: unless-stopped
+    stop_grace_period: 1m
+    ports:
+      - "25:25"
+      - "465:465"
+      - "587:587"
+      - "993:993"
+    volumes:
+      - vsimports_mail_data:/var/mail
+      - vsimports_mail_state:/var/mail-state
+      - vsimports_mail_logs:/var/log/mail
+      - vsimports_mail_config:/tmp/docker-mailserver
+    environment:
+      OVERRIDE_HOSTNAME: mail.villasimportados.com.br
+      ENABLE_CLAMAV: 0
+      ENABLE_FAIL2BAN: 0
+      ENABLE_SPAMASSASSIN: 0
+      ENABLE_UPDATE_CHECK: 0
+      PERMIT_DOCKER: connected-networks
+      SSL_TYPE: self-signed
+      ONE_DIR: 1
+    cap_add:
+      - NET_ADMIN
+
+volumes:
+  vsimports_mysql:
+  vsimports_mail_data:
+  vsimports_mail_state:
+  vsimports_mail_logs:
+  vsimports_mail_config:
